@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Base64 画像プレビュー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic", sans-serif; }
+  textarea, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .scrollbar-thin::-webkit-scrollbar { width: 8px; height: 8px; }
+  .scrollbar-thin::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+  .tab-active { background-color: #1e40af; color: white; }
+  .dropzone-active { background-color: #dbeafe; border-color: #2563eb; }
+</style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+<div class="max-w-5xl mx-auto px-4 py-6">
+  <header class="mb-5">
+    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900">Base64 画像プレビュー</h1>
+    <p class="text-sm text-slate-600 mt-1">base64 文字列と画像の双方向変換。PNG/JPEG/WebP 再エンコード対応。</p>
+  </header>
+
+  <nav class="flex gap-2 mb-4" role="tablist" aria-label="変換方向">
+    <button data-dir="b2i" class="dir-tab tab-active px-3 py-1.5 text-sm rounded border border-slate-300 bg-white hover:bg-slate-100">base64 → 画像</button>
+    <button data-dir="i2b" class="dir-tab px-3 py-1.5 text-sm rounded border border-slate-300 bg-white hover:bg-slate-100">画像 → base64</button>
+  </nav>
+
+  <!-- base64 → image -->
+  <section id="panel-b2i" class="bg-white rounded-lg shadow border border-slate-200 p-4">
+    <label for="b64-input" class="font-semibold text-slate-700 block mb-2">base64 / data:URL を貼付</label>
+    <textarea id="b64-input" class="w-full h-32 p-3 border border-slate-300 rounded-md text-xs focus:outline-none focus:ring-2 focus:ring-blue-400 scrollbar-thin" placeholder="data:image/png;base64,iVBORw0KGgo..."></textarea>
+    <div class="mt-2 flex gap-2">
+      <button id="b2i-preview" class="text-sm px-3 py-1.5 bg-blue-600 text-white hover:bg-blue-700 rounded focus:outline-none focus:ring-2 focus:ring-blue-300" aria-label="プレビュー">プレビュー</button>
+      <button id="b2i-clear" class="text-sm px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded border border-slate-300" aria-label="クリア">クリア</button>
+      <span id="b2i-msg" class="text-xs text-red-600 self-center"></span>
+    </div>
+    <div class="mt-4 border border-slate-200 rounded-md p-3 bg-slate-50">
+      <div id="b2i-info" class="text-xs text-slate-500 mb-2">プレビューなし</div>
+      <div id="b2i-canvas-wrap" class="flex justify-center items-center min-h-[120px]">
+        <img id="b2i-img" alt="プレビュー画像" class="max-w-full max-h-96 hidden" />
+      </div>
+    </div>
+  </section>
+
+  <!-- image → base64 -->
+  <section id="panel-i2b" class="bg-white rounded-lg shadow border border-slate-200 p-4 hidden">
+    <div id="dropzone" class="border-2 border-dashed border-slate-300 rounded-lg p-6 text-center cursor-pointer hover:bg-slate-50" tabindex="0" role="button" aria-label="画像をドロップまたは選択">
+      <p class="text-sm text-slate-600">画像をドラッグ&ドロップ または クリックして選択</p>
+      <p class="text-xs text-slate-400 mt-1">最大 5MB（PNG / JPEG / WebP / GIF）</p>
+      <input id="file-input" type="file" accept="image/*" class="hidden" />
+    </div>
+    <div class="mt-3 flex flex-wrap items-center gap-3">
+      <div role="tablist" aria-label="出力形式" class="flex gap-1">
+        <button data-fmt="image/png" class="fmt-tab tab-active text-xs px-2 py-1 rounded border border-slate-300 bg-white">PNG</button>
+        <button data-fmt="image/jpeg" class="fmt-tab text-xs px-2 py-1 rounded border border-slate-300 bg-white">JPEG</button>
+        <button data-fmt="image/webp" class="fmt-tab text-xs px-2 py-1 rounded border border-slate-300 bg-white">WebP</button>
+      </div>
+      <label id="quality-wrap" class="text-xs text-slate-700 hidden">
+        圧縮率: <span id="quality-val" class="font-bold text-blue-600">85</span>
+        <input id="quality" type="range" min="10" max="100" value="85" class="w-32 align-middle ml-1" />
+      </label>
+    </div>
+    <div class="mt-4 border border-slate-200 rounded-md p-3 bg-slate-50">
+      <div id="i2b-info" class="text-xs text-slate-500 mb-2">ファイル未選択</div>
+      <div class="flex justify-center min-h-[100px]">
+        <img id="i2b-preview" alt="アップロード画像プレビュー" class="max-w-full max-h-64 hidden" />
+      </div>
+    </div>
+    <div class="mt-3">
+      <div class="flex items-center justify-between mb-1">
+        <span class="text-sm font-medium text-slate-700">base64 出力</span>
+        <div class="flex gap-2">
+          <button id="i2b-copy" class="text-xs px-3 py-1 bg-blue-600 text-white hover:bg-blue-700 rounded focus:outline-none focus:ring-2 focus:ring-blue-300" aria-label="base64 をコピー">コピー</button>
+          <span id="i2b-copy-status" class="text-xs text-green-600 self-center"></span>
+        </div>
+      </div>
+      <textarea id="i2b-output" readonly class="w-full h-32 p-2 border border-slate-300 rounded-md text-xs bg-slate-50 scrollbar-thin"></textarea>
+    </div>
+  </section>
+
+  <section class="bg-white rounded-lg shadow border border-slate-200 p-4 mt-4">
+    <div class="flex items-center justify-between mb-2">
+      <h2 class="font-semibold text-slate-700">履歴（最近 5 件）</h2>
+      <button id="clear-history" class="text-xs px-2 py-1 bg-slate-100 hover:bg-slate-200 rounded border border-slate-300" aria-label="履歴クリア">履歴クリア</button>
+    </div>
+    <ul id="history" class="text-sm space-y-1"></ul>
+  </section>
+
+  <footer class="mt-6 text-xs text-slate-500 text-center">
+    rank 472 / 2026-06-11 — Base64 画像プレビュー
+  </footer>
+</div>
+
+<script>
+(() => {
+  const HISTORY_KEY = 'b64img-history-v1';
+  const MAX_HISTORY = 5;
+  const MAX_BYTES = 5 * 1024 * 1024;
+
+  const $ = id => document.getElementById(id);
+  let dir = 'b2i';
+  let fmt = 'image/png';
+  let quality = 0.85;
+  let srcImage = null;
+
+  const showPanel = () => {
+    $('panel-b2i').classList.toggle('hidden', dir !== 'b2i');
+    $('panel-i2b').classList.toggle('hidden', dir !== 'i2b');
+    document.querySelectorAll('.dir-tab').forEach(t => t.classList.toggle('tab-active', t.dataset.dir === dir));
+  };
+
+  document.querySelectorAll('.dir-tab').forEach(t => {
+    t.addEventListener('click', () => { dir = t.dataset.dir; showPanel(); });
+  });
+
+  // ---- base64 → image ----
+  const previewB64 = () => {
+    const v = $('b64-input').value.trim();
+    const img = $('b2i-img');
+    const info = $('b2i-info');
+    const msg = $('b2i-msg');
+    msg.textContent = '';
+    if (!v) {
+      img.classList.add('hidden');
+      info.textContent = 'プレビューなし';
+      return;
+    }
+    let url = v;
+    if (!/^data:image\//.test(v)) {
+      url = 'data:image/png;base64,' + v.replace(/\s/g, '');
+    }
+    img.onload = () => {
+      img.classList.remove('hidden');
+      const bytes = Math.round(url.length * 3 / 4);
+      info.textContent = `形式: ${url.match(/^data:([^;]+)/)?.[1] || '不明'} / サイズ: 約 ${(bytes / 1024).toFixed(1)} KB / ${img.naturalWidth}×${img.naturalHeight}`;
+    };
+    img.onerror = () => {
+      img.classList.add('hidden');
+      msg.textContent = '画像として読み込めません';
+      info.textContent = 'エラー';
+    };
+    img.src = url;
+  };
+  $('b2i-preview').addEventListener('click', previewB64);
+  $('b2i-clear').addEventListener('click', () => {
+    $('b64-input').value = '';
+    $('b2i-img').classList.add('hidden');
+    $('b2i-info').textContent = 'プレビューなし';
+  });
+  $('b64-input').addEventListener('input', () => {
+    if ($('b64-input').value.length > 100) previewB64();
+  });
+
+  // ---- image → base64 ----
+  const dropzone = $('dropzone');
+  const fileInput = $('file-input');
+  dropzone.addEventListener('click', () => fileInput.click());
+  dropzone.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
+  });
+  dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dropzone-active'); });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dropzone-active'));
+  dropzone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropzone.classList.remove('dropzone-active');
+    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length) handleFile(fileInput.files[0]);
+  });
+
+  const handleFile = (file) => {
+    const info = $('i2b-info');
+    if (!file.type.startsWith('image/')) {
+      info.textContent = '※ 画像ファイルを選択してください';
+      info.className = 'text-xs text-red-600 mb-2';
+      return;
+    }
+    if (file.size > MAX_BYTES) {
+      info.textContent = `※ ファイルサイズが 5MB を超えています（${(file.size / 1024 / 1024).toFixed(2)} MB）`;
+      info.className = 'text-xs text-red-600 mb-2';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = e => {
+      const img = new Image();
+      img.onload = () => {
+        srcImage = img;
+        $('i2b-preview').src = e.target.result;
+        $('i2b-preview').classList.remove('hidden');
+        info.className = 'text-xs text-slate-500 mb-2';
+        info.textContent = `${file.name} / ${(file.size / 1024).toFixed(1)} KB / ${img.naturalWidth}×${img.naturalHeight}`;
+        reencode();
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const reencode = () => {
+    if (!srcImage) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = srcImage.naturalWidth;
+    canvas.height = srcImage.naturalHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(srcImage, 0, 0);
+    const useQuality = (fmt === 'image/jpeg' || fmt === 'image/webp');
+    const dataUrl = useQuality ? canvas.toDataURL(fmt, quality) : canvas.toDataURL(fmt);
+    $('i2b-output').value = dataUrl;
+    const bytes = Math.round(dataUrl.length * 3 / 4);
+    $('i2b-info').textContent += ` → 出力: ${fmt.split('/')[1].toUpperCase()} / ${(bytes / 1024).toFixed(1)} KB`;
+  };
+
+  document.querySelectorAll('.fmt-tab').forEach(t => {
+    t.addEventListener('click', () => {
+      fmt = t.dataset.fmt;
+      document.querySelectorAll('.fmt-tab').forEach(x => x.classList.toggle('tab-active', x.dataset.fmt === fmt));
+      $('quality-wrap').classList.toggle('hidden', fmt === 'image/png');
+      reencode();
+    });
+  });
+
+  $('quality').addEventListener('input', () => {
+    quality = parseInt($('quality').value) / 100;
+    $('quality-val').textContent = $('quality').value;
+    reencode();
+  });
+
+  $('i2b-copy').addEventListener('click', async () => {
+    const v = $('i2b-output').value;
+    if (!v) return;
+    try {
+      await navigator.clipboard.writeText(v);
+      $('i2b-copy-status').textContent = 'コピー済';
+      setTimeout(() => $('i2b-copy-status').textContent = '', 1500);
+      pushHistory(v);
+    } catch (e) {
+      $('i2b-copy-status').textContent = '失敗';
+    }
+  });
+
+  const pushHistory = (v) => {
+    const list = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    list.unshift({ preview: v.slice(0, 60), len: v.length, t: Date.now() });
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, MAX_HISTORY)));
+    renderHistory();
+  };
+
+  const renderHistory = () => {
+    const list = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+    const ul = $('history');
+    ul.innerHTML = '';
+    if (!list.length) {
+      ul.innerHTML = '<li class="text-slate-400 text-xs">履歴なし</li>';
+      return;
+    }
+    list.forEach((item, idx) => {
+      const li = document.createElement('li');
+      li.className = 'border border-slate-100 rounded px-2 py-1';
+      const date = new Date(item.t).toLocaleString('ja-JP');
+      li.innerHTML = `<div class="flex items-start gap-2"><span class="text-xs text-slate-400 mt-0.5">${idx + 1}</span><span class="flex-1 text-xs truncate font-mono">${item.preview}…</span><span class="text-xs text-slate-500">${(item.len / 1024).toFixed(1)}KB</span></div><div class="text-xs text-slate-400">${date}</div>`;
+      ul.appendChild(li);
+    });
+  };
+
+  $('clear-history').addEventListener('click', () => {
+    if (confirm('履歴をすべて削除しますか？')) {
+      localStorage.removeItem(HISTORY_KEY);
+      renderHistory();
+    }
+  });
+
+  showPanel();
+  renderHistory();
+})();
+</script>
+</body>
+</html>
